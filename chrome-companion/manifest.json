@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "VFS Italy 本地低频值守",
+  "version": "0.1.6",
+  "description": "在已经登录的 Chrome 预约页中进行低频、单中心检查，并把结果同步到本地值守台。",
+  "permissions": [
+    "alarms",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://visa.vfsglobal.com/chn/zh/ita/*",
+    "https://visa.vfsglobal.com/chn/en/ita/*",
+    "http://127.0.0.1:8787/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://visa.vfsglobal.com/chn/zh/ita/*",
+        "https://visa.vfsglobal.com/chn/en/ita/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "VFS 本地低频值守"
+  }
+}

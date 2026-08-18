@@ -1,0 +1,9 @@
+node_modules/
+.vfs-profile/
+local-settings.json
+config.json
+HANDOFF.md
+logs/
+runtime/
+dist/
+*.tmp

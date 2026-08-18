@@ -1,0 +1,15 @@
+{
+  "name": "vfs-italy-china-slot-monitor",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight Windows-local dashboard and manual-login monitor for Italy VFS appointment availability.",
+  "scripts": {
+    "start": "node monitor.mjs",
+    "check": "node --check monitor.mjs && node --check lib/core.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

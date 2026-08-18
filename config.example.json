@@ -1,0 +1,49 @@
+{
+  "portalUrl": "https://visa.vfsglobal.com/chn/zh/ita/login",
+  "centres": [
+    {
+      "name": "广州",
+      "keywords": ["Guangzhou", "广州"]
+    },
+    {
+      "name": "长沙",
+      "keywords": ["Changsha", "长沙"]
+    },
+    {
+      "name": "福州",
+      "keywords": ["Fuzhou", "福州"]
+    },
+    {
+      "name": "深圳",
+      "keywords": ["Shenzhen", "深圳"]
+    }
+  ],
+  "categoryKeywords": [
+    "SchengenVisa",
+    "Short Stay",
+    "Tourism",
+    "Tourist",
+    "旅游"
+  ],
+  "subcategoryKeywords": [
+    "C visa / Schengen visa (excluding Business Visa Type)",
+    "Tourism",
+    "Tourist",
+    "Individual",
+    "个人旅游",
+    "旅游"
+  ],
+  "cycleMinutes": {
+    "min": 12,
+    "max": 18
+  },
+  "betweenCentresSeconds": {
+    "min": 8,
+    "max": 15
+  },
+  "loginRecheckSeconds": 60,
+  "transientRetryMinutes": {
+    "min": 1,
+    "max": 2
+  }
+}

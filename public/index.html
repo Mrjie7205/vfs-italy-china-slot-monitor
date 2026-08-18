@@ -1,0 +1,1077 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>VFS 本地值守台</title>
+  <style>
+    :root {
+      --paper: #f1efe7;
+      --surface: #fbfaf5;
+      --surface-strong: #ffffff;
+      --ink: #17231d;
+      --muted: #68726c;
+      --line: #d5d8d0;
+      --line-strong: #b9c0b9;
+      --accent: #166848;
+      --accent-soft: #dcece4;
+      --signal: #d8ff67;
+      --warning: #c7652c;
+      --warning-soft: #f8e3d5;
+      --danger: #a94339;
+      --danger-soft: #f3dcd8;
+      --neutral-soft: #e7e9e4;
+      --shadow: 0 18px 50px rgba(30, 46, 37, 0.08);
+      --radius-lg: 22px;
+      --radius-md: 15px;
+      --radius-sm: 10px;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #101713;
+        --surface: #151e19;
+        --surface-strong: #1a251f;
+        --ink: #edf3ed;
+        --muted: #9ba9a0;
+        --line: #2b3931;
+        --line-strong: #435448;
+        --accent: #6bd4a5;
+        --accent-soft: #1c3b2d;
+        --signal: #cfff59;
+        --warning: #f2a15f;
+        --warning-soft: #462d20;
+        --danger: #f0877c;
+        --danger-soft: #452724;
+        --neutral-soft: #27322c;
+        --shadow: 0 20px 60px rgba(0, 0, 0, 0.24);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    html { min-width: 320px; background: var(--paper); }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(to right, color-mix(in srgb, var(--line) 36%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--line) 28%, transparent) 1px, transparent 1px),
+        var(--paper);
+      background-size: 48px 48px;
+    }
+
+    button, input, select { font: inherit; }
+
+    button, a { -webkit-tap-highlight-color: transparent; }
+
+    a { color: inherit; }
+
+    .shell {
+      width: min(1220px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 34px 0 58px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--line-strong);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .brand-mark {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      background: var(--surface);
+      box-shadow: inset 0 0 0 7px var(--paper);
+    }
+
+    .brand-mark::before,
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+    }
+
+    .brand-mark::before {
+      inset: 13px;
+      background: var(--accent);
+    }
+
+    .brand-mark::after {
+      width: 7px;
+      height: 7px;
+      top: 4px;
+      right: 1px;
+      background: var(--signal);
+      border: 3px solid var(--paper);
+    }
+
+    .brand-name {
+      margin: 0;
+      font-family: Bahnschrift, "Microsoft YaHei UI", sans-serif;
+      font-size: 17px;
+      font-weight: 680;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-sub {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .local-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .local-chip::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .overview {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
+      gap: 18px;
+      margin-top: 22px;
+    }
+
+    .status-panel,
+    .control-panel,
+    .settings-card,
+    .logs-card {
+      background: color-mix(in srgb, var(--surface) 96%, transparent);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+    }
+
+    .status-panel {
+      min-height: 285px;
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .status-panel::after {
+      content: "VFS";
+      position: absolute;
+      right: -12px;
+      bottom: -43px;
+      color: color-mix(in srgb, var(--accent) 6%, transparent);
+      font-family: Bahnschrift, sans-serif;
+      font-size: 176px;
+      font-weight: 800;
+      letter-spacing: -0.08em;
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-family: Bahnschrift, "Microsoft YaHei UI", sans-serif;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .service-line {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .pulse {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 6px var(--accent-soft);
+    }
+
+    .pulse[data-tone="danger"] { background: var(--danger); box-shadow: 0 0 0 6px var(--danger-soft); }
+    .pulse[data-tone="warning"] { background: var(--warning); box-shadow: 0 0 0 6px var(--warning-soft); }
+    .pulse[data-tone="neutral"] { background: var(--muted); box-shadow: 0 0 0 6px var(--neutral-soft); }
+
+    .service-title {
+      margin: 0;
+      font-size: clamp(31px, 4.5vw, 54px);
+      font-weight: 620;
+      line-height: 1.05;
+      letter-spacing: -0.045em;
+    }
+
+    .service-message {
+      position: relative;
+      z-index: 1;
+      margin: 16px 0 28px 27px;
+      max-width: 620px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .metrics {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .metric {
+      min-width: 0;
+      padding: 15px 17px;
+      background: var(--surface-strong);
+    }
+
+    .metric-label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .metric-value {
+      display: block;
+      overflow: hidden;
+      color: var(--ink);
+      font-family: Bahnschrift, "Microsoft YaHei UI", sans-serif;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .control-panel {
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .countdown-label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .countdown {
+      margin: 8px 0 5px;
+      font-family: Bahnschrift, monospace;
+      font-size: clamp(36px, 5vw, 58px);
+      font-weight: 560;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.035em;
+    }
+
+    .next-time {
+      min-height: 20px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 25px;
+    }
+
+    .button {
+      min-height: 44px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      background: var(--surface-strong);
+      color: var(--ink);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 620;
+      transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+    }
+
+    .button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--accent); }
+    .button:active:not(:disabled) { transform: translateY(0); }
+    .button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      outline-offset: 2px;
+    }
+    .button:disabled { opacity: 0.48; cursor: not-allowed; }
+    .button-primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+    .button-accent { background: var(--signal); color: #182016; border-color: #9eaf51; }
+    .button-wide { grid-column: 1 / -1; }
+
+    .section-heading {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 38px 0 14px;
+    }
+
+    .section-heading h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 660;
+      letter-spacing: -0.02em;
+    }
+
+    .section-heading p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .centre-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .centre-card {
+      position: relative;
+      min-height: 245px;
+      padding: 21px;
+      overflow: hidden;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: 0 12px 34px rgba(31, 46, 38, 0.055);
+    }
+
+    .centre-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 4px;
+      background: var(--line-strong);
+    }
+
+    .centre-card[data-tone="good"]::before { background: var(--accent); }
+    .centre-card[data-tone="signal"]::before { background: var(--signal); width: 7px; }
+    .centre-card[data-tone="warning"]::before { background: var(--warning); }
+    .centre-card[data-tone="danger"]::before { background: var(--danger); }
+
+    .centre-head {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .centre-index {
+      color: var(--muted);
+      font-family: Bahnschrift, sans-serif;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+    }
+
+    .centre-card h3 {
+      margin: 7px 0 0;
+      font-size: 26px;
+      font-weight: 610;
+      letter-spacing: -0.045em;
+    }
+
+    .result-chip {
+      flex: 0 0 auto;
+      padding: 6px 9px;
+      border-radius: 999px;
+      background: var(--neutral-soft);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .result-chip[data-tone="good"] { background: var(--accent-soft); color: var(--accent); }
+    .result-chip[data-tone="signal"] { background: var(--signal); color: #1a2416; }
+    .result-chip[data-tone="warning"] { background: var(--warning-soft); color: var(--warning); }
+    .result-chip[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
+
+    .centre-time {
+      margin: 21px 0 0;
+      color: var(--muted);
+      font-family: Bahnschrift, "Microsoft YaHei UI", sans-serif;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .centre-message {
+      min-height: 48px;
+      margin: 10px 0 20px;
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.65;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .centre-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .centre-link {
+      color: var(--accent);
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    .centre-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    .lower-grid {
+      display: grid;
+      grid-template-columns: 0.7fr 1.3fr;
+      gap: 18px;
+      margin-top: 38px;
+      align-items: start;
+    }
+
+    .settings-card,
+    .logs-card { padding: 25px; }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .card-title h2 { margin: 0; font-size: 18px; font-weight: 660; }
+    .card-title a { color: var(--accent); font-size: 12px; font-weight: 650; text-decoration: none; }
+    .card-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    .field { margin-top: 16px; }
+    .field label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 12px; }
+
+    select, input[type="number"] {
+      width: 100%;
+      height: 43px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      padding: 0 12px;
+      background: var(--surface-strong);
+      color: var(--ink);
+    }
+
+    .range-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .hint {
+      margin: 15px 0 18px;
+      padding: 13px 14px;
+      border-left: 3px solid var(--warning);
+      background: var(--warning-soft);
+      color: color-mix(in srgb, var(--warning) 78%, var(--ink));
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .settings-card .button { width: 100%; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th {
+      padding: 0 10px 11px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-align: left;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    td {
+      max-width: 300px;
+      padding: 12px 10px;
+      border-top: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    td:first-child {
+      font-family: Bahnschrift, "Microsoft YaHei UI", sans-serif;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .log-status { font-weight: 650; white-space: nowrap; }
+    .log-status[data-tone="signal"] { color: var(--accent); }
+    .log-status[data-tone="warning"] { color: var(--warning); }
+    .log-status[data-tone="danger"] { color: var(--danger); }
+    .empty-row { padding: 35px 10px; color: var(--muted); text-align: center; }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 10;
+      max-width: min(360px, calc(100vw - 40px));
+      padding: 13px 16px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--ink);
+      color: var(--surface);
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 980px) {
+      .overview, .lower-grid { grid-template-columns: 1fr; }
+      .centre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 24px, 1220px); padding-top: 20px; }
+      .topbar { align-items: flex-start; }
+      .local-chip { font-size: 0; }
+      .status-panel, .control-panel, .settings-card, .logs-card { padding: 20px; border-radius: 17px; }
+      .status-panel { min-height: 300px; }
+      .metrics { grid-template-columns: 1fr; }
+      .metric { padding: 12px 14px; }
+      .centre-grid { grid-template-columns: 1fr; }
+      .centre-card { min-height: 220px; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      .footer { flex-direction: column; }
+      td:nth-child(4), th:nth-child(4) { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <p class="brand-name">VFS WATCH / ITALY</p>
+          <p class="brand-sub">广州领区 · 本地低频值守</p>
+        </div>
+      </div>
+      <span class="local-chip">仅在本机运行 · 127.0.0.1</span>
+    </header>
+
+    <section class="overview" aria-labelledby="service-title">
+      <article class="status-panel">
+        <div>
+          <p class="eyebrow">Service status · 服务状态</p>
+          <div class="service-line">
+            <span class="pulse" id="service-pulse" data-tone="neutral" aria-hidden="true"></span>
+            <h1 class="service-title" id="service-title">正在连接</h1>
+          </div>
+          <p class="service-message" id="service-message">正在读取本地监测状态……</p>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <span class="metric-label">上次检查完成</span>
+            <span class="metric-value" id="last-round">尚未完成</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">轮询频率</span>
+            <span class="metric-value" id="cycle-value">--</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">当前检查</span>
+            <span class="metric-value" id="current-centre">未在检查</span>
+          </div>
+        </div>
+      </article>
+
+      <aside class="control-panel" aria-label="监测控制">
+        <div>
+          <span class="countdown-label">下一轮倒计时</span>
+          <div class="countdown" id="countdown">--:--</div>
+          <div class="next-time" id="next-time">等待服务状态</div>
+        </div>
+        <div class="actions">
+          <button class="button button-accent" id="run-now" type="button">检查下一个中心</button>
+          <button class="button" id="pause-toggle" type="button">暂停监测</button>
+          <button class="button button-primary button-wide" id="open-monitor" type="button">打开监测浏览器</button>
+        </div>
+      </aside>
+    </section>
+
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Four centres · 四个中心</p>
+        <h2>上一次检查结果</h2>
+      </div>
+      <p id="last-updated">尚未刷新</p>
+    </div>
+    <section class="centre-grid" id="centre-grid" aria-label="签证中心状态"></section>
+
+    <section class="lower-grid">
+      <article class="settings-card">
+        <div class="card-title">
+          <h2>轮询频率</h2>
+          <span class="local-chip">保存到本机</span>
+        </div>
+        <form id="frequency-form">
+          <div class="field">
+            <label for="frequency-mode">间隔方式</label>
+            <select id="frequency-mode">
+              <option value="random">随机间隔</option>
+              <option value="fixed">固定间隔</option>
+            </select>
+          </div>
+          <div class="range-fields" id="range-fields">
+            <div class="field">
+              <label for="frequency-min">最少分钟</label>
+              <input id="frequency-min" type="number" min="1" max="720" step="1" value="12" required>
+            </div>
+            <div class="field" id="max-field">
+              <label for="frequency-max">最多分钟</label>
+              <input id="frequency-max" type="number" min="1" max="720" step="1" value="18" required>
+            </div>
+          </div>
+          <p class="hint">每次只轮换检查一个中心。随机范围会精确到秒，例如 1—2 分钟可能得到 1分37秒；允许最低 1 分钟，但高频可能触发验证码或限制。</p>
+          <button class="button button-primary" type="submit" id="save-frequency">保存频率</button>
+        </form>
+      </article>
+
+      <article class="logs-card">
+        <div class="card-title">
+          <h2>最近记录</h2>
+          <a href="/logs/observations.csv" download>下载 CSV ↗</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>时间</th><th>中心</th><th>结果</th><th>说明</th></tr>
+            </thead>
+            <tbody id="log-body">
+              <tr><td class="empty-row" colspan="4">正在读取记录……</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>只负责低频提醒，不自动占号、提交、付款或处理验证码。</span>
+      <a id="official-link" href="#" target="_blank" rel="noopener noreferrer">VFS 官方预约入口 ↗</a>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <span class="sr-only" id="live-status" aria-live="polite"></span>
+
+  <script>
+    const serviceMeta = {
+      starting: ["正在启动", "neutral"],
+      running: ["本地值守中", "good"],
+      checking: ["正在轮询", "good"],
+      calibration: ["Chrome 安全校准", "warning"],
+      paused: ["监测已暂停", "neutral"],
+      pausing: ["正在暂停", "warning"],
+      waiting_login: ["等待手动登录", "warning"],
+      blocked: ["访问可能受限", "danger"],
+      error: ["服务出现错误", "danger"],
+      stopped: ["服务已停止", "neutral"],
+    };
+
+    const resultMeta = {
+      never: ["尚未检查", "neutral"],
+      available: ["可能有号", "signal"],
+      none: ["暂无号源", "good"],
+      unknown: ["无法判断", "warning"],
+      blocked: ["访问受限", "danger"],
+      error: ["检查错误", "danger"],
+      waiting_login: ["等待登录", "warning"],
+    };
+
+    const elements = {
+      serviceTitle: document.querySelector("#service-title"),
+      servicePulse: document.querySelector("#service-pulse"),
+      serviceMessage: document.querySelector("#service-message"),
+      lastRound: document.querySelector("#last-round"),
+      cycleValue: document.querySelector("#cycle-value"),
+      currentCentre: document.querySelector("#current-centre"),
+      countdown: document.querySelector("#countdown"),
+      nextTime: document.querySelector("#next-time"),
+      runNow: document.querySelector("#run-now"),
+      pauseToggle: document.querySelector("#pause-toggle"),
+      openMonitor: document.querySelector("#open-monitor"),
+      centreGrid: document.querySelector("#centre-grid"),
+      lastUpdated: document.querySelector("#last-updated"),
+      mode: document.querySelector("#frequency-mode"),
+      min: document.querySelector("#frequency-min"),
+      max: document.querySelector("#frequency-max"),
+      maxField: document.querySelector("#max-field"),
+      form: document.querySelector("#frequency-form"),
+      saveFrequency: document.querySelector("#save-frequency"),
+      logBody: document.querySelector("#log-body"),
+      officialLink: document.querySelector("#official-link"),
+      toast: document.querySelector("#toast"),
+      liveStatus: document.querySelector("#live-status"),
+    };
+
+    let currentState = null;
+    let toastTimer = null;
+    let refreshBusy = false;
+    let logRefreshCount = 0;
+
+    function formatDateTime(value, fallback = "尚未记录") {
+      if (!value) return fallback;
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return fallback;
+      return new Intl.DateTimeFormat("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).format(date).replaceAll("/", "-");
+    }
+
+    function cycleLabel(cycle) {
+      if (!cycle) return "--";
+      return cycle.min === cycle.max ? `${cycle.min} 分钟` : `${cycle.min}—${cycle.max} 分钟`;
+    }
+
+    function countdownLabel(value) {
+      if (!value) return "--:--";
+      const seconds = Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / 1000));
+      if (!Number.isFinite(seconds)) return "--:--";
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const remain = seconds % 60;
+      return hours > 0
+        ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remain).padStart(2, "0")}`
+        : `${String(minutes).padStart(2, "0")}:${String(remain).padStart(2, "0")}`;
+    }
+
+    function showToast(message) {
+      elements.toast.textContent = message;
+      elements.toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2600);
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: {
+          ...(options.body ? { "Content-Type": "application/json", "X-VFS-Control": "local-ui" } : {}),
+          ...(options.headers || {}),
+        },
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "操作失败");
+      return payload;
+    }
+
+    function createCentreCard(centre, index) {
+      const [label, tone] = resultMeta[centre.status] || resultMeta.unknown;
+      const card = document.createElement("article");
+      card.className = "centre-card";
+      card.dataset.tone = tone;
+
+      const head = document.createElement("div");
+      head.className = "centre-head";
+      const identity = document.createElement("div");
+      const indexNode = document.createElement("span");
+      indexNode.className = "centre-index";
+      indexNode.textContent = `CN · ${String(index + 1).padStart(2, "0")}`;
+      const title = document.createElement("h3");
+      title.textContent = centre.name;
+      identity.append(indexNode, title);
+      const chip = document.createElement("span");
+      chip.className = "result-chip";
+      chip.dataset.tone = tone;
+      chip.textContent = label;
+      head.append(identity, chip);
+
+      const time = document.createElement("p");
+      time.className = "centre-time";
+      time.textContent = `上次轮询 · ${formatDateTime(centre.lastCheckedAt)}`;
+      const message = document.createElement("p");
+      message.className = "centre-message";
+      message.textContent = centre.message || "尚未检查";
+
+      const foot = document.createElement("div");
+      foot.className = "centre-foot";
+      const found = document.createElement("span");
+      found.textContent = centre.lastAvailableAt
+        ? `最近有号 ${formatDateTime(centre.lastAvailableAt)}`
+        : "尚未发现号源";
+      const link = document.createElement("a");
+      link.className = "centre-link";
+      link.href = centre.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "打开 VFS ↗";
+      foot.append(found, link);
+
+      card.append(head, time, message, foot);
+      return card;
+    }
+
+    function renderState(data) {
+      currentState = data;
+      const [title, tone] = serviceMeta[data.serviceStatus] || serviceMeta.error;
+      elements.serviceTitle.textContent = title;
+      elements.servicePulse.dataset.tone = tone;
+      elements.serviceMessage.textContent = data.lastMessage || "状态已更新";
+      elements.lastRound.textContent = formatDateTime(data.lastRoundCompletedAt, "尚未完成");
+      elements.cycleValue.textContent = cycleLabel(data.cycleMinutes);
+      elements.currentCentre.textContent = data.currentCentre || "未在检查";
+      elements.lastUpdated.textContent = `页面刷新 · ${formatDateTime(data.now)}`;
+      elements.officialLink.href = data.portalUrl;
+      elements.pauseToggle.textContent = data.paused ? "继续监测" : "暂停监测";
+      const dashboardOnly = data.monitoringMode === "dashboard_only";
+      const companionMissing = data.monitoringMode === "chrome_companion"
+        && !data.chromeCompanionConnected
+        && !data.paused;
+      elements.runNow.disabled = data.isChecking || data.paused || dashboardOnly || companionMissing;
+      elements.openMonitor.disabled = dashboardOnly;
+      elements.pauseToggle.disabled = data.serviceStatus === "pausing" || dashboardOnly;
+      if (dashboardOnly) elements.pauseToggle.textContent = "自动轮询未启用";
+      if (companionMissing) {
+        elements.serviceTitle.textContent = "等待 Chrome 连接";
+        elements.servicePulse.dataset.tone = "warning";
+        elements.serviceMessage.textContent = "本地服务已启动，但 Chrome 值守扩展尚未回报状态";
+      }
+      elements.centreGrid.replaceChildren(...data.centres.map(createCentreCard));
+
+      const mode = data.cycleMinutes.min === data.cycleMinutes.max ? "fixed" : "random";
+      if (document.activeElement !== elements.min && document.activeElement !== elements.max) {
+        elements.mode.value = mode;
+        elements.min.value = data.cycleMinutes.min;
+        elements.max.value = data.cycleMinutes.max;
+        updateModeFields();
+      }
+      updateCountdown();
+    }
+
+    function updateCountdown() {
+      if (!currentState) return;
+      if (currentState.monitoringMode === "dashboard_only") {
+        elements.countdown.textContent = "SAFE";
+        elements.nextTime.textContent = "不会自动刷新 VFS 页面";
+        return;
+      }
+      if (currentState.monitoringMode === "chrome_companion" && !currentState.chromeCompanionConnected) {
+        elements.countdown.textContent = "LINK";
+        elements.nextTime.textContent = "等待 Chrome 值守扩展连接";
+        return;
+      }
+      if (currentState.paused) {
+        elements.countdown.textContent = "PAUSED";
+        elements.nextTime.textContent = "点击“继续监测”后恢复";
+        return;
+      }
+      if (currentState.isChecking) {
+        elements.countdown.textContent = "NOW";
+        elements.nextTime.textContent = currentState.currentCentre
+          ? `正在检查${currentState.currentCentre}`
+          : "本轮检查进行中";
+        return;
+      }
+      elements.countdown.textContent = countdownLabel(currentState.nextRoundAt);
+      elements.nextTime.textContent = currentState.nextRoundAt
+        ? `预计 ${formatDateTime(currentState.nextRoundAt)} 开始`
+        : "尚未安排下一轮";
+    }
+
+    function renderLogs(logs) {
+      if (!logs.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.className = "empty-row";
+        cell.colSpan = 4;
+        cell.textContent = "还没有轮询记录";
+        row.append(cell);
+        elements.logBody.replaceChildren(row);
+        return;
+      }
+
+      const rows = logs.map((log) => {
+        const row = document.createElement("tr");
+        const time = document.createElement("td");
+        time.textContent = formatDateTime(log.timestamp);
+        const centre = document.createElement("td");
+        centre.textContent = log.center;
+        const status = document.createElement("td");
+        const [label, tone] = resultMeta[log.status] || resultMeta.unknown;
+        const badge = document.createElement("span");
+        badge.className = "log-status";
+        badge.dataset.tone = tone;
+        badge.textContent = label;
+        status.append(badge);
+        const message = document.createElement("td");
+        message.textContent = log.message;
+        row.append(time, centre, status, message);
+        return row;
+      });
+      elements.logBody.replaceChildren(...rows);
+    }
+
+    async function refresh(forceLogs = false) {
+      if (refreshBusy) return;
+      refreshBusy = true;
+      try {
+        const data = await request("/api/status");
+        renderState(data);
+        logRefreshCount += 1;
+        if (forceLogs || logRefreshCount % 4 === 1) {
+          const payload = await request("/api/logs?limit=50");
+          renderLogs(payload.logs);
+        }
+      } catch (error) {
+        elements.serviceTitle.textContent = "无法连接本地服务";
+        elements.servicePulse.dataset.tone = "danger";
+        elements.serviceMessage.textContent = "本地监测服务没有运行；请让我重新启动。";
+        elements.liveStatus.textContent = error.message;
+      } finally {
+        refreshBusy = false;
+      }
+    }
+
+    function updateModeFields() {
+      const fixed = elements.mode.value === "fixed";
+      elements.maxField.hidden = fixed;
+      elements.max.required = !fixed;
+    }
+
+    elements.mode.addEventListener("change", updateModeFields);
+
+    elements.form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      elements.saveFrequency.disabled = true;
+      try {
+        const payload = {
+          mode: elements.mode.value,
+          min: Number(elements.min.value),
+          max: Number(elements.max.value),
+        };
+        await request("/api/config", { method: "POST", body: JSON.stringify(payload) });
+        showToast("轮询频率已保存，将从下一轮生效");
+        await refresh();
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        elements.saveFrequency.disabled = false;
+      }
+    });
+
+    elements.runNow.addEventListener("click", async () => {
+      elements.runNow.disabled = true;
+      try {
+        await request("/api/run-now", { method: "POST", body: "{}" });
+        showToast("已开始新一轮检查");
+        setTimeout(() => refresh(true), 350);
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+
+    elements.pauseToggle.addEventListener("click", async () => {
+      elements.pauseToggle.disabled = true;
+      try {
+        const path = currentState?.paused ? "/api/resume" : "/api/pause";
+        await request(path, { method: "POST", body: "{}" });
+        showToast(currentState?.paused ? "监测已继续" : "监测已暂停");
+        await refresh();
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        elements.pauseToggle.disabled = false;
+      }
+    });
+
+    elements.openMonitor.addEventListener("click", async () => {
+      try {
+        await request("/api/open-vfs", { method: "POST", body: "{}" });
+        showToast("正在打开监测浏览器");
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void refresh(true);
+    });
+
+    updateModeFields();
+    void refresh(true);
+    setInterval(updateCountdown, 1000);
+    setInterval(() => void refresh(), 3000);
+  </script>
+</body>
+</html>
